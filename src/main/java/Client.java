@@ -4,8 +4,9 @@ import java.net.*;
 public class Client 
 {
     private Socket s = null;
-    private BufferedReader in = null;   // reads data from the server socket
-    private DataOutputStream out = null; // sends data to the server socket
+    private BufferedReader consoleIn = null;   // reads data from the Keyboards
+    private BufferedReader serverIn = null; // reads from server
+    private PrintWriter serverOut = null; // sends data to the server 
 
     public Client(String address, int port)
     {
@@ -16,51 +17,64 @@ public class Client
             System.out.println("Connected");
 
             // takes input from terminal
-            in = new BufferedReader(new InputStreamReader(System.in));
+            consoleIn = new BufferedReader(new InputStreamReader(System.in));
+
+            serverIn = new BufferedReader(new InputStreamReader(s.getInputStream()));
 
             // sends output to the socket
-            out = new DataOutputStream(s.getOutputStream());
-        }
-        catch(UnknownHostException u)
-        {
-            System.out.println(u);
+            serverOut = new PrintWriter(s.getOutputStream(), true);
         }
         catch(IOException i)
         {
-            System.out.println(i);
+            System.out.println("Connection Error: "+ i.getMessage());
+            return;
         }
 
-        // string to read message from input
-        String line = "";
-
-        // keep reading until "Over" is sent
-        while (!line.equals("Over"))
+        //separated thread that listens form server
+        Thread listenerThread = new Thread( () ->
         {
-            try
+            try{
+                String serverMessage; 
+                //keep reading till the server closes
+                while((serverMessage = serverIn.readLine()) != null)
+                {
+                    System.out.println(serverMessage);
+                }
+            }catch(IOException e)
             {
-                line = in.readLine();
-                out.writeUTF(line);
+                System.out.println("Disconnected From Server");
             }
-            catch(IOException i)
+        });
+        listenerThread.start();
+        
+        //main thread for the client to send to server
+        try{
+            String line = "";
+            while(!line.equalsIgnoreCase("over") && !line.equalsIgnoreCase("quit"))
             {
-                System.out.println(i);
+                line = consoleIn.readLine();
+                if(line != null)
+                {
+                    serverOut.println(line);
+                }
             }
+        }
+        catch(IOException e)
+        {
+            System.out.println(e);
         }
 
-        // close the connection
-        try
+        //clean up for game end
+        finally
         {
-            in.close();
-            out.close();
-            s.close();
+            try{ if(s != null) s.close();}
+            catch(IOException e){ System.out.println(e);}
         }
-        catch(IOException i)
-        {
-            System.out.println(i);
-        }
+
     }
+
     public static void main(String[] args)
     {
-        Client client = new Client("localhost", 5000);
+        new Client("localhost", 5000);
     }
 }

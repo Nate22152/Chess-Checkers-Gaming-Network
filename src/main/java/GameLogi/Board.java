@@ -10,10 +10,10 @@ public class Board
     {
         switch(gameType)
         {
-            case "Chess":
+            case "chess":
                 chessBoard();
                 break;
-            case "Checkers":
+            case "checkers":
                 checkersBoard();
                 break;
             default:

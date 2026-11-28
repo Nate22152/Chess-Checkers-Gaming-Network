@@ -1,4 +1,3 @@
-import java.net.*;
 import GameLogi.Board;
 import GameLogi.CheckersGame;
 import GameLogi.MoveResult;
@@ -7,15 +6,15 @@ import java.io.*;
 
 class GameSession implements Runnable
 {
-    private Socket p1, p2;
+    private PlayerChannel p1, p2;
     private Board board;
     private CheckersGame checkers; // only set when the session is a checkers game
 
-    public GameSession(Socket p1, Socket p2, String gameType) {
+    public GameSession(PlayerChannel p1, PlayerChannel p2, String gameType) {
         this.p1 = p1;
         this.p2 = p2;
-        this.board = new Board(gameType);
-        if (gameType.equals("Checkers")) {
+        if (gameType.equalsIgnoreCase("checkers")) {
+            this.board = new Board(gameType);
             this.checkers = new CheckersGame(board);
         }
     }
@@ -23,109 +22,116 @@ class GameSession implements Runnable
     @Override
     public void run() {
         // Implement the game session logic here
-        try(
-
-            BufferedReader in1 = new BufferedReader(new InputStreamReader(p1.getInputStream()));
-            BufferedReader in2 = new BufferedReader(new InputStreamReader(p2.getInputStream()));
-
-            PrintWriter out1 = new PrintWriter(p1.getOutputStream(), true);
-            PrintWriter out2 = new PrintWriter(p2.getOutputStream(), true);
-        ){
             // provides the color of the pieces for each player
-            out1.println("You are playing as White");
-            out2.println("You are playing as Black");
+        try{
+            p1.send("You are playing as White");
+            p2.send("You are playing as Black");
 
             // Shows the initial board state to both players
-            out1.println("Initial Board State:\n" + board);
-            out2.println("Initial Board State:\n" + board);
+            p1.send("Initial Board State:\n" + board);
+            p2.send("Initial Board State:\n" + board);
 
             if (checkers != null) {
-                runCheckers(in1, in2, out1, out2);
-                return;
+                runCheckers();
+                
             }
-
-            //set the current player to player 1 (White)
-            BufferedReader currentIn = in1;
-            PrintWriter currentOut = out1;
-            // Main Game Loop
-
-            while (true) {
-                // Get the move from the current player
-                String move = currentIn.readLine();
-                if (move == null || move.equalsIgnoreCase("quit")) {
-                    break; // Exit the loop if the player quits or the connection is closed
-                }
-
-                // Process the move and update the board state
-                // For simplicity, we will just echo the move back to both players
-                out1.println("Player 1 moved: " + move);
-                out2.println("Player 1 moved: " + move);
-
-                // Switch turns
-                if (currentIn == in1) {
-                    currentIn = in2;
-                    currentOut = out2;
-                } else {
-                    currentIn = in1;
-                    currentOut = out1;
-                }
+            else
+            {
+                runChess();
             }
-
-
-        }catch(IOException e) {
+        } catch (IOException e) {
             System.out.println("Error in GameSession: " + e.getMessage());
         } finally {
-            try {
-                p1.close();
-                p2.close();
-            } catch (IOException e) {
-                System.out.println("Error closing sockets: " + e.getMessage());
-            }
+            System.out.println("Removing Players");
+            try { p1.close(); } catch (IOException e) { /* log */ }
+            try { p2.close(); } catch (IOException e) { /* log */ }
+            System.out.println("All player have been disconnected");
         }
-
     }
 
+            //set the current player to player 1 (White)
+            // chess Game Loop
+    private void runChess() throws IOException //////////////////////// insert stuff for chess here
+    {
+        PlayerChannel currentIn = p1; // set current turn
+        boolean p1Turn = true;
+
+        while (true) 
+        {
+            // Get the move from the current player
+            String move = currentIn.receive();
+            if (move == null || move.equalsIgnoreCase("quit")) { // change to buttion respose from ui
+                break; // Exit the loop if the player quits or the connection is closed
+            }
+                // Process the move and update the board state
+                // For simplicity, we will just echo the move back to both players
+            broadcast((p1Turn ? "Player 1" : "Player 2") + "moved: " + move);
+
+                //if(moveValid(1)) // checks if move valid in chess
+            if(true) 
+            {
+                broadcast(move + "not Vaild try again"); 
+            }
+                // Switch turns
+            p1Turn = !p1Turn;
+            currentIn = p1Turn ? p1 : p2;
+        }
+    }
+
+
     // Checkers game loop: every move is verified by CheckersGame before the board changes
-    private void runCheckers(BufferedReader in1, BufferedReader in2, PrintWriter out1, PrintWriter out2) throws IOException {
-        System.out.println(board);
-        out1.println("Move format: " + CheckersGame.MOVE_FORMAT);
-        out2.println("Move format: " + CheckersGame.MOVE_FORMAT);
-        broadcast(out1, out2, "Current Turn: " + checkers.getTurn());
+    private void runCheckers() throws IOException {
+        System.out.println(board); // change to the ui later
+        p1.send("Move format: " + CheckersGame.MOVE_FORMAT);
+        p2.send("Move format: " + CheckersGame.MOVE_FORMAT);
+        broadcast("Current Turn: " + checkers.getTurn());
 
         while (true) {
             // Only the player whose turn it is gets read from
             boolean whiteToMove = checkers.getTurn().equals(CheckersGame.WHITE);
-            BufferedReader currentIn = whiteToMove ? in1 : in2;
-            PrintWriter currentOut = whiteToMove ? out1 : out2;
+            PlayerChannel currentIn = whiteToMove ? p1 : p2;
             String player = checkers.getTurn();
 
-            String move = currentIn.readLine();
-            if (move == null || move.trim().equalsIgnoreCase("quit")) {
-                broadcast(out1, out2, player + " left the game.");
-                break;
+            String move = currentIn.receive();
+            if (move == null || move.trim().equalsIgnoreCase("quit")) { // change to ui button or application exit
+                PlayerChannel otherPlayer = whiteToMove ? p2 : p1;
+                try {
+                    otherPlayer.send("Your opponent left the game. Returning to lobby...");
+                } catch (IOException ignored) {}
+                break; // Break the loop; the finally block will close both sockets
             }
 
             MoveResult result = checkers.handleCommand(player, move);
             if (!result.isValid()) {
                 // Invalid move: nothing changed, only the sender is told and they try again
-                currentOut.println("Error: " + result.getMessage());
+                currentIn.send("Error: " + result.getMessage());
                 continue;
             }
 
             // Valid move: reprint the updated board for both players and on the server console
-            broadcast(out1, out2, result.getMessage());
-            broadcast(out1, out2, board.toString());
+            broadcast(result.getMessage());
+            broadcast(board.toString());
             if (result.isGameOver()) {
-                broadcast(out1, out2, "Game Over: " + result.getWinner() + " wins!");
+                broadcast("Game Over: " + result.getWinner() + " wins!");
                 break;
             }
-            broadcast(out1, out2, "Current Turn: " + result.getNextTurn());
+            broadcast("Current Turn: " + result.getNextTurn());
         }
     }
 
-    private void broadcast(PrintWriter out1, PrintWriter out2, String message) {
+    private void broadcast(String message){
         System.out.println(message);
-        out1.println(message);
-        out2.println(message);
+        safeSend(p1, message);
+        safeSend(p2, message);
     }
+    
+    private void safeSend(PlayerChannel channel, String message) { // handles a safe soft close of a disconnection
+        try {
+            channel.send(message);
+        } catch (IOException e) {
+            // The channel is dead. We ignore the error here.
+            // The main loop will catch the null/disconnect on the next receive().
+        }
+    }
+    
 }
