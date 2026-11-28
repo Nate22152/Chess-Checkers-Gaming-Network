@@ -18,12 +18,10 @@ public class Server
         {
             System.out.println("Waiting for a client ...");
 
-            PlayerChannel p1 = new TcpPlayerChannel(ss.accept());
             System.out.println("Client 1 accepted" );
             
             System.out.println("Waiting for a second client ...");
 
-            PlayerChannel p2 = new TcpPlayerChannel(ss.accept());
             System.out.println("Client 2 accepted");
             
             // takes input from the client socket
