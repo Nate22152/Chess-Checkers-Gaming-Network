@@ -13,8 +13,8 @@ class GameSession implements Runnable
     public GameSession(PlayerChannel p1, PlayerChannel p2, String gameType) {
         this.p1 = p1;
         this.p2 = p2;
-        this.board = new Board(gameType);
         if (gameType.equalsIgnoreCase("checkers")) {
+            this.board = new Board(gameType);
             this.checkers = new CheckersGame(board);
         }
     }
@@ -33,45 +33,51 @@ class GameSession implements Runnable
 
             if (checkers != null) {
                 runCheckers();
-                return;
+                
             }
-
-            //set the current player to player 1 (White)
-            // chess Game Loop
-
-            PlayerChannel currentIn = p1; // set current turn
-            boolean p1Turn = true;
-
-            while (true) 
+            else
             {
-                // Get the move from the current player
-                String move = currentIn.receive();
-                if (move == null || move.equalsIgnoreCase("quit")) { // change to buttion respose from ui
-                    break; // Exit the loop if the player quits or the connection is closed
-                }
-
-                // Process the move and update the board state
-                // For simplicity, we will just echo the move back to both players
-                broadcast((p1Turn ? "Player 1" : "Player 2") + "moved: " + move);
-
-                //if(moveValid(1)) // checks if move valid in chess
-                if(true)
-                {
-                    broadcast(move + "not Vaild try again"); 
-                }
-                // Switch turns
-                p1Turn = !p1Turn;
-                currentIn = p1Turn ? p1 : p2;
+                runChess();
             }
-
         } catch (IOException e) {
             System.out.println("Error in GameSession: " + e.getMessage());
         } finally {
+            System.out.println("Removing Players");
             try { p1.close(); } catch (IOException e) { /* log */ }
             try { p2.close(); } catch (IOException e) { /* log */ }
+            System.out.println("All player have been disconnected");
         }
-
     }
+
+            //set the current player to player 1 (White)
+            // chess Game Loop
+    private void runChess() throws IOException //////////////////////// insert stuff for chess here
+    {
+        PlayerChannel currentIn = p1; // set current turn
+        boolean p1Turn = true;
+
+        while (true) 
+        {
+            // Get the move from the current player
+            String move = currentIn.receive();
+            if (move == null || move.equalsIgnoreCase("quit")) { // change to buttion respose from ui
+                break; // Exit the loop if the player quits or the connection is closed
+            }
+                // Process the move and update the board state
+                // For simplicity, we will just echo the move back to both players
+            broadcast((p1Turn ? "Player 1" : "Player 2") + "moved: " + move);
+
+                //if(moveValid(1)) // checks if move valid in chess
+            if(true) 
+            {
+                broadcast(move + "not Vaild try again"); 
+            }
+                // Switch turns
+            p1Turn = !p1Turn;
+            currentIn = p1Turn ? p1 : p2;
+        }
+    }
+
 
     // Checkers game loop: every move is verified by CheckersGame before the board changes
     private void runCheckers() throws IOException {
@@ -88,8 +94,11 @@ class GameSession implements Runnable
 
             String move = currentIn.receive();
             if (move == null || move.trim().equalsIgnoreCase("quit")) { // change to ui button or application exit
-                broadcast(player + " left the game.");
-                break;
+                PlayerChannel otherPlayer = whiteToMove ? p2 : p1;
+                try {
+                    otherPlayer.send("Your opponent left the game. Returning to lobby...");
+                } catch (IOException ignored) {}
+                break; // Break the loop; the finally block will close both sockets
             }
 
             MoveResult result = checkers.handleCommand(player, move);
@@ -110,9 +119,19 @@ class GameSession implements Runnable
         }
     }
 
-    private void broadcast(String message) throws IOException {
+    private void broadcast(String message){
         System.out.println(message);
-        p1.send(message);
-        p2.send(message);
+        safeSend(p1, message);
+        safeSend(p2, message);
     }
+    
+    private void safeSend(PlayerChannel channel, String message) { // handles a safe soft close of a disconnection
+        try {
+            channel.send(message);
+        } catch (IOException e) {
+            // The channel is dead. We ignore the error here.
+            // The main loop will catch the null/disconnect on the next receive().
+        }
+    }
+    
 }

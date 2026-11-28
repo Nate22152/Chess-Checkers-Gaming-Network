@@ -1,5 +1,6 @@
 //This file is a socket wrapper to allow for TCP communication while sill using sockets
-
+import java.net.*;
+import java.io.*;
 
 public class TcpPlayerChannel implements PlayerChannel 
 {
