@@ -16,19 +16,40 @@ public class Server
     {
         while(true)
         {
-            System.out.println("Waiting for a client ...");
+            try{
+                System.out.println("Waiting for a client ...");
 
-            System.out.println("Client 1 accepted" );
-            
-            System.out.println("Waiting for a second client ...");
+                Socket s1 = ss.accept();
+                System.out.println("Client 1 accepted" );
+                
+                System.out.println("Waiting for a second client ...");
 
-            System.out.println("Client 2 accepted");
-            
-            // takes input from the client socket
-            System.out.println("Starting a New Game Session");
-            String gameType = "checkers"; // test case 
-            GameSession gameSession = new GameSession(p1, p2, gameType);
-            new Thread(gameSession).start();
+                Socket s2 = ss.accept();
+                System.out.println("Client 2 accepted");
+                
+
+                PlayerChannel p1 = new TcpPlayerChannel(s1);
+                PlayerChannel p2 = new TcpPlayerChannel(s2);
+
+                // takes input from the client socket
+                System.out.println("Starting a New Game Session");
+                String gameType = "checkers"; // test case 
+                GameSession gameSession = new GameSession(p1, p2, gameType);
+                new Thread(gameSession).start();
+
+                System.out.println("Game has ended, Starting new lobby");
+            }
+            catch(Exception e)
+            {
+                System.out.println("Error in Server Loop" + e.getMessage());
+                e.printStackTrace();
+                break;
+            }
+            finally 
+            {
+                // This ALWAYS runs, even if an exception happens
+                System.out.println("SERVER LOOP RESET: Ready for the next pair.");
+            }
         }
         
     }
