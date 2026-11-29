@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Host &amp; Spectate | Chess &amp; Checkers</title>
+  <title>Chess &amp; Checkers</title>
 
   <link rel="stylesheet" href="css/layout.css" />
   <link rel="stylesheet" href="css/theme.css" />
@@ -67,18 +67,20 @@
           <span id="lobby-game-name">Game</span> Lobby
         </h2>
         <div class="divider"></div>
-        <p class="site-subtitle">Connect two players to WsServer (port 8080) to start automatically</p>
+        <p class="site-subtitle">You join automatically as a player — invite one opponent to start</p>
       </header>
 
-      <!-- Shareable Player Link & Status -->
+      <!-- Shareable Player Link & Host Status -->
       <div class="connection-form">
-        <label for="host-address">Player page link</label>
+        <label for="host-address">Invite link for Player 2</label>
         <div class="share-row">
-          <input id="host-address" type="url" readonly aria-label="Player page link" />
+          <input id="host-address" type="url" readonly aria-label="Invite link for Player 2" />
           <button id="btn-copy-link" class="btn-secondary" type="button">Copy</button>
           <a id="btn-open-player" href="player.html" target="_blank" rel="noopener" class="btn-start">
-            Open Player Tab
+            Open Player 2 Tab
           </a>
+        </div>
+        <p id="host-status" class="connection-status" role="status">Connecting as Player 1…</p>
       </div>
 
       <!-- ── Player Slots ────────────────────────────── -->
@@ -89,7 +91,7 @@
              role="status" aria-label="Player 1 status">
           <div id="avatar-p1" class="player-avatar player-avatar--chess"
                aria-hidden="true">♔</div>
-          <span class="player-name">Player 1</span>
+          <span id="name-p1" class="player-name">Player 1</span>
           <span class="player-role">White</span>
           <div class="status-pill">
             <span id="dot-p1" class="status-dot status-dot--waiting"></span>
@@ -104,7 +106,7 @@
              role="status" aria-label="Player 2 status">
           <div id="avatar-p2" class="player-avatar player-avatar--chess"
                aria-hidden="true">♚</div>
-          <span class="player-name">Player 2</span>
+          <span id="name-p2" class="player-name">Player 2</span>
           <span class="player-role">Black</span>
           <div class="status-pill">
             <span id="dot-p2" class="status-dot status-dot--waiting"></span>
@@ -114,17 +116,27 @@
 
       </div>
 
-      <!-- Live Spectator Board -->
-      <section id="host-board" class="spectator-board" aria-label="Live game board" hidden>
+      <!-- Interactive Host Player Board -->
+      <section id="host-board" class="spectator-board" aria-label="Interactive game board" hidden>
         <p id="host-turn" class="turn-badge"></p>
         <p id="host-message" class="board-message"></p>
         <div id="host-winner" class="winner-banner" role="alert" hidden></div>
         <div id="host-board-grid" class="board-grid" role="grid" aria-label="Board grid"></div>
+        <p id="host-move-hint" class="board-hint"></p>
         <details class="ascii-details">
           <summary>Text board view</summary>
           <pre id="host-position"></pre>
         </details>
       </section>
+
+      <!-- Host Move Command Input -->
+      <form id="host-move-controls" class="move-controls" hidden>
+        <label for="host-move-input">Move command (or click pieces on the board above)</label>
+        <div class="move-input-row">
+          <input id="host-move-input" type="text" placeholder="e.g. pw 0 5 1 4" autocomplete="off" />
+          <button id="btn-host-send-move" class="btn-start" type="submit">Send Move</button>
+        </div>
+      </form>
 
       <!-- ── Action Buttons ─── -->
       <div class="lobby-actions">
