@@ -1,3 +1,7 @@
+/*
+This is  a console based server that host. this is protype 
+*/
+
 import java.io.*;
 import java.net.*;
 

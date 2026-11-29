@@ -1,0 +1,6 @@
+{
+    "java.project.referencedLibraries": [
+        "lib/**/*.jar",
+        "c:\\Users\\ltalo\\Downloads\\Java-WebSocket-1.6.0.jar"
+    ]
+}
