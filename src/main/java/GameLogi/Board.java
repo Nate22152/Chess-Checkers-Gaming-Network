@@ -8,7 +8,7 @@ public class Board
 
     public Board(String gameType)
     {
-        switch(gameType)
+        switch (gameType.toLowerCase(java.util.Locale.ROOT))
         {
             case "chess":
                 chessBoard();
@@ -20,20 +20,16 @@ public class Board
                 throw new IllegalArgumentException("Unsupported game type: " + gameType);
         }
     }
-    // Add methods to manipulate the board state
     private void chessBoard()
     {
-        grid = new Piece[8][8];
-        // Initialize chess pieces on the board
-        // For simplicity, we can just place pawns and rooks as an example
-        for (int i = 0; i < 8; i++) {
-            grid[1][i] = new Piece("Pawn", "Black");
-            grid[6][i] = new Piece("Pawn", "White");
+        grid = new Piece[SIZE][SIZE];
+        String[] backRank = {"Rook", "Knight", "Bishop", "Queen", "King", "Bishop", "Knight", "Rook"};
+        for (int col = 0; col < SIZE; col++) {
+            grid[0][col] = new Piece(backRank[col], "Black");
+            grid[1][col] = new Piece("Pawn", "Black");
+            grid[6][col] = new Piece("Pawn", "White");
+            grid[7][col] = new Piece(backRank[col], "White");
         }
-        grid[0][0] = new Piece("Rook", "Black");
-        grid[0][7] = new Piece("Rook", "Black");
-        grid[7][0] = new Piece("Rook", "White");
-        grid[7][7] = new Piece("Rook", "White");
     }
 
     private void checkersBoard()
