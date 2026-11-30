@@ -1,2 +1,5 @@
 /out/
 *.class
+lib/Java-WebSocket-1.6.0.jar
+lib/slf4j-api-2.0.16.jar
+lib/slf4j-simple-2.0.16.jar

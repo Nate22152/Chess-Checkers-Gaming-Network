@@ -3,39 +3,66 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Join a Game | Chess &amp; Checkers Network</title>
+  <title>Join a Game | Chess &amp; Checkers </title>
   <link rel="stylesheet" href="css/layout.css" />
   <link rel="stylesheet" href="css/theme.css" />
   <script src="js/feedback.js" defer></script>
+  <script src="js/boardView.js" defer></script>
   <script src="js/player.js" defer></script>
 </head>
-<body>
+<body background="assets/checkered-bg.png">
   <main class="page page--active">
     <div class="lobby-container">
       <header class="lobby-header">
         <h1 class="site-title">Join a Game</h1>
+        <div class="divider"></div>
+        <p class="site-subtitle">Connect to WsServer for a live match</p>
       </header>
 
       <form id="player-form" class="connection-form" novalidate>
-        <label for="player-address">Game server URL</label>
-        <input id="player-address" type="url" placeholder="Enter a full server URL"
-               aria-describedby="player-connect-todo" autocapitalize="none" spellcheck="false" required />
+        <label for="player-address">WsServer WebSocket URL</label>
+        <input id="player-address" type="url" placeholder="ws://localhost:8080"
+               autocapitalize="none" spellcheck="false" required />
         <label for="player-game">Game</label>
         <select id="player-game">
-          <option value="chess">Chess</option>
           <option value="checkers">Checkers</option>
+          <option value="chess">Chess</option>
         </select>
-        <button id="player-connect" class="btn-start" type="submit" disabled>Connect</button>
-        <p id="player-connect-todo" class="connection-status">
-          <strong>TODO:</strong> Connect to the server and confirm the assigned player slot.
-        </p>
-        <p id="player-status" class="connection-status" role="status">Disconnected.</p>
+        <button id="player-connect" class="btn-start" type="submit">Connect</button>
+        <p id="player-status" class="connection-status" role="status">Ready to connect to ws://localhost:8080.</p>
       </form>
 
-      <section id="player-board" class="spectator-board" aria-label="Game board" hidden>
-        <p id="player-turn"></p>
-        <pre id="player-board-state"></pre>
+      <!-- Assigned Player Banner -->
+      <div id="player-banner" class="player-banner" hidden>
+        <strong id="player-identity"></strong>
+        <button id="btn-leave-game" class="btn-danger" type="button">Leave Game</button>
+      </div>
+
+      <!-- Interactive Board -->
+      <section id="player-board" class="spectator-board" aria-label="Interactive game board" hidden>
+        <p id="player-turn" class="turn-badge"></p>
+        <p id="player-message" class="board-message"></p>
+        <div id="player-winner" class="winner-banner" role="alert" hidden></div>
+        <div id="player-board-grid" class="board-grid" role="grid" aria-label="Game board"></div>
+        <p id="player-move-hint" class="board-hint"></p>
+        <details class="ascii-details">
+          <summary>Text board view</summary>
+          <pre id="player-board-state"></pre>
+        </details>
       </section>
+
+      <!-- Optional Manual Command Input -->
+      <form id="move-controls" class="move-controls" hidden>
+        <label for="move-input">Move command (or click pieces on the board above)</label>
+        <div class="move-input-row">
+          <input id="move-input" type="text" placeholder="e.g. pw 0 5 1 4" autocomplete="off" />
+          <button id="btn-send-move" class="btn-start" type="submit">Send Move</button>
+        </div>
+      </form>
+
+      <div class="lobby-actions">
+        <a href="host.html" class="btn-back">Main / Host Menu</a>
+      </div>
 
       <details class="connection-log">
         <summary>Connection log</summary>
