@@ -16,6 +16,10 @@ public class Server
         System.out.println("Server started on port: " + port);
     }
 
+    public void start() throws IOException {
+        start("checkers");
+    }
+
     public void start(String gameType) throws IOException
     {
         while(true)
@@ -37,7 +41,6 @@ public class Server
 
                 // takes input from the client socket
                 System.out.println("Starting a New Game Session");
-                
                 GameSession gameSession = new GameSession(p1, p2, gameType);
                 new Thread(gameSession).start();
 
@@ -58,6 +61,7 @@ public class Server
         
     }
 
+    // we are never getting a job fellas
     public static void main(String[] args)
 {
     try
@@ -75,11 +79,9 @@ public class Server
             {
                 e.printStackTrace();
             }
-        });
-
+        }, "chess-server");
         chessThread.start();
-
-        checkersServer.start("checkers");
+        checkersServer.start();
     }
     catch (IOException e)
     {

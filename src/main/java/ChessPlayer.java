@@ -11,6 +11,8 @@ public class ChessPlayer {
 
     private static final Pattern SHORT_MOVE = Pattern.compile("([nbrqk]?)([a-h][1-8])");
     private static final Pattern LONG_MOVE = Pattern.compile("move\\s+(pw|rk|bs|kn|q|k)\\s+([a-h][1-8])");
+    private static final Pattern EXPLICIT_MOVE = Pattern.compile(
+            "(?:move\\s+)?(?:pw|rk|bs|kn|q|k)(?:\\s+[0-7]){4}(?:\\s+(?:q|rk|bs|kn))?");
 
     public synchronized void handleServerMessage(String message) {
         String line = message.trim().toLowerCase(Locale.ROOT);
@@ -46,6 +48,10 @@ public class ChessPlayer {
             return null;
         }
 
+        if (EXPLICIT_MOVE.matcher(command).matches()) {
+            pending = true;
+            return command;
+        }
         String piece;
         String square;
         Matcher shortMove = SHORT_MOVE.matcher(command);
@@ -58,7 +64,7 @@ public class ChessPlayer {
             square = longMove.group(2);
         } else {
             System.out.println("Invalid input. Examples: E4, Nf3, Bc4, move pw D4.");
-            System.out.println("Captures, castling, promotion and ambiguous moves need an extended protocol.");
+            System.out.println("To specify both squares, use e.g. kn 6 7 5 5. For promotion, append q, rk, bs or kn.");
             return null;
         }
 
