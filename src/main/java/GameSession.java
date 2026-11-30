@@ -11,13 +11,15 @@ class GameSession implements Runnable
     private CheckersGame checkers; // only set when the session is a checkers game
 
     public GameSession(PlayerChannel p1, PlayerChannel p2, String gameType) {
-        this.p1 = p1;
-        this.p2 = p2;
-        if (gameType.equalsIgnoreCase("checkers")) {
-            this.board = new Board(gameType);
-            this.checkers = new CheckersGame(board);
-        }
+    this.p1 = p1;
+    this.p2 = p2;
+
+    this.board = new Board(gameType.toLowerCase());
+
+    if (gameType.equalsIgnoreCase("checkers")) {
+        this.checkers = new CheckersGame(board);
     }
+}
 
     @Override
     public void run() {
@@ -55,7 +57,7 @@ class GameSession implements Runnable
     {
         PlayerChannel currentIn = p1; // set current turn
         boolean p1Turn = true;
-
+        broadcast("Current Turn: White");
         while (true) 
         {
             // Get the move from the current player
