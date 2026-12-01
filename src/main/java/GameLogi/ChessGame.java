@@ -6,47 +6,75 @@ import java.util.regex.Pattern;
 
 /** Verifies moves against the session's board, including the moving king's safety. */
 public class ChessGame {
+    public static final String WHITE = "White";
+    public static final String BLACK = "Black";
     public static final String MOVE_FORMAT =
-            "(piece) (fromCol) (fromRow) (toCol) (toRow), e.g. pw 4 6 4 4, "
+            "(fromCol) (fromRow) (toCol) (toRow) with an optional piece name, e.g. pw 4 6 4 4, "
             + "or move (piece) (toCol) (toRow). On promotion append q, rk, bs or kn (default q).";
     // Browsers send both squares. The terminal client sends just the destination.
-    private static final Pattern COMMAND = Pattern.compile(
-            "(?:move\\s+)?(pw|rk|kn|bs|q|k)\\s+(?:([0-7])\\s+([0-7])\\s+)?([0-7])\\s+([0-7])(?:\\s+(q|rk|bs|kn))?");
+    private static final String PROMOTION = "(?:\\s+(?<promotion>q|rk|bs|kn))?";
+    private static final Pattern FROM_TO = Pattern.compile(
+            "(?:move\\s+)?(?:(?<piece>[a-z]+)\\s+)?(?<fromCol>[0-7])\\s*(?<fromRow>[0-7])\\s*"
+            + "(?<toCol>[0-7])\\s*(?<toRow>[0-7])" + PROMOTION);
+    private static final Pattern TO = Pattern.compile(
+            "(?:move\\s+)?(?<piece>[a-z]+)\\s+(?<toCol>[0-7])\\s+(?<toRow>[0-7])" + PROMOTION);
 
     private final Board board;
-    private String turn = "White";
+    private String turn = WHITE;
     private MoveResult ending;
     // Indexed by home row (Black/White), then rook side (queenside/kingside)
     private final boolean[][] castleRights = {{true, true}, {true, true}};
     private int enPassantRow = -1;
     private int enPassantCol = -1;
 
+    public ChessGame() {
+        this(new Board("chess"));
+    }
+
     public ChessGame(Board board) {
         this.board = board;
+    }
+
+    public Board getBoard() {
+        return board;
     }
 
     public String getTurn() {
         return turn;
     }
 
+    public String getWinner() {
+        return ending == null ? null : ending.getWinner();
+    }
+
+    public MoveResult move(String player, int fromRow, int fromCol, int toRow, int toCol) {
+        return handleCommand(player, fromCol + " " + fromRow + " " + toCol + " " + toRow);
+    }
+
     public MoveResult handleCommand(String player, String line) {
         if (ending != null) return error("The game is over.");
         if (!turn.equals(player)) return error("It is not your turn.");
-        Matcher command = COMMAND.matcher(line == null ? "" : line.trim().toLowerCase(Locale.ROOT));
-        if (!command.matches()) return error("Invalid move. Format: " + MOVE_FORMAT);
+        String input = line == null ? "" : line.trim().toLowerCase(Locale.ROOT);
+        Matcher command = FROM_TO.matcher(input);
+        boolean hasSource = command.matches();
+        if (!hasSource) {
+            command = TO.matcher(input);
+            if (!command.matches()) return error("Invalid move. Format: " + MOVE_FORMAT);
+        }
 
-        String type = pieceType(command.group(1));
-        int toCol = Integer.parseInt(command.group(4));
-        int toRow = Integer.parseInt(command.group(5));
-        String promotion = command.group(6);
-        boolean promotes = type.equals("Pawn") && (toRow == 0 || toRow == 7);
-        if (promotion != null && !promotes) return error("Only a pawn reaching its last rank can promote.");
+        String code = command.group("piece");
+        String type = code == null ? null : pieceType(code);
+        if (code != null && type == null) return error("Unknown piece '" + code + "'.");
+        int toCol = Integer.parseInt(command.group("toCol"));
+        int toRow = Integer.parseInt(command.group("toRow"));
+        String promotion = command.group("promotion");
 
         Move move = null;
-        if (command.group(2) != null) {
-            int fromCol = Integer.parseInt(command.group(2));
-            int fromRow = Integer.parseInt(command.group(3));
-            if (isPiece(fromRow, fromCol, player, type)) {
+        if (hasSource) {
+            int fromCol = Integer.parseInt(command.group("fromCol"));
+            int fromRow = Integer.parseInt(command.group("fromRow"));
+            Piece piece = board.getPiece(fromRow, fromCol);
+            if (piece != null && player.equals(piece.getColor()) && (type == null || type.equals(piece.getType()))) {
                 move = legalMove(fromRow, fromCol, toRow, toCol);
             }
         } else {
@@ -61,11 +89,15 @@ public class ChessGame {
             }
         }
         if (move == null) return error("That piece cannot legally move to that square.");
+        boolean promotes = move.piece.getType().equals("Pawn") && (toRow == 0 || toRow == 7);
+        if (promotion != null && !promotes) return error("Only a pawn reaching its last rank can promote.");
 
         move.apply();
         updateRights(move);
+        String promotedType = null;
         if (promotes) {
-            board.setPiece(toRow, toCol, new Piece(promotion == null ? "Queen" : pieceType(promotion), player));
+            promotedType = promotion == null ? "Queen" : pieceType(promotion);
+            board.setPiece(toRow, toCol, new Piece(promotedType, player));
         }
         turn = opponent(player);
         boolean check = inCheck(turn);
@@ -74,28 +106,31 @@ public class ChessGame {
                            : MoveResult.draw("Draw by stalemate.", turn);
             return ending;
         }
-        String summary = player + " moved " + type + " to col " + toCol + ", row " + toRow + ".";
+        String summary = player + " moved " + move.piece.getType()
+                + (move.captured == null ? "" : " capturing " + move.captured.getType())
+                + " to col " + toCol + ", row " + toRow
+                + (promotedType == null ? "" : " (promoted to " + promotedType + ")") + ".";
         return new MoveResult(true, summary + (check ? " Check." : ""), turn, null);
     }
 
     private MoveResult error(String message) {
-        return new MoveResult(false, message, turn, ending == null ? null : ending.getWinner(), ending != null);
+        return new MoveResult(false, message, turn, getWinner(), ending != null);
     }
 
     private static String pieceType(String code) {
         switch (code) {
-            case "pw": return "Pawn";
-            case "rk": return "Rook";
-            case "kn": return "Knight";
-            case "bs": return "Bishop";
-            case "q": return "Queen";
-            case "k": return "King";
-            default: throw new IllegalArgumentException("Unknown piece: " + code);
+            case "pw": case "p": case "pawn": return "Pawn";
+            case "rk": case "r": case "rook": return "Rook";
+            case "kn": case "n": case "knight": return "Knight";
+            case "bs": case "b": case "bishop": return "Bishop";
+            case "q": case "queen": return "Queen";
+            case "k": case "king": return "King";
+            default: return null;
         }
     }
 
     private static String opponent(String player) {
-        return player.equals("White") ? "Black" : "White";
+        return player.equals(WHITE) ? BLACK : WHITE;
     }
 
     private boolean isPiece(int row, int col, String color, String type) {

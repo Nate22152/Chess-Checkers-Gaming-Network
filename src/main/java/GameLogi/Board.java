@@ -8,6 +8,9 @@ public class Board
 
     public Board(String gameType)
     {
+        if (gameType == null) {
+            throw new IllegalArgumentException("Unsupported game type: null");
+        }
         switch (gameType.toLowerCase(java.util.Locale.ROOT))
         {
             case "chess":
