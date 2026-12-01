@@ -1,17 +1,19 @@
-
+// Manages the host lobby page, WebSocket connection to WsServer, player slots,
+// and interactive gameplay for the host (who automatically joins as a player).
 const LobbyController = (() => {
+  // Shorthand DOM lookup helper and game/server configuration
   const $ = id => document.getElementById(id);
   const gameLabels = { chess: 'Chess', checkers: 'Checkers' };
   const WS_URL = 'ws://localhost:8080';
 
-  // Active session state for the lobbies
-  let ws = null;              
+  // Active session state for the host player
+  let ws = null;              // Live WebSocket connection to WsServer
   let currentGame = 'checkers';
-  let assignedColor = null;   
-  let currentTurn = '';       
-  let boardView = null;       
+  let assignedColor = null;   // Server-assigned color: 'White' | 'Black' | null
+  let currentTurn = '';       // Whose turn it currently is ('White' | 'Black' | '')
+  let boardView = null;       // Interactive 8x8 board controller from boardView.js
 
-  //Creates an invite link for the player to join the game
+  // Builds the invite URL for Player 2 with the selected game and WebSocket address
   function resolvePlayerUrl(game) {
     const query = `?game=${encodeURIComponent(game)}&ws=${encodeURIComponent(WS_URL)}`;
     if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
@@ -20,6 +22,7 @@ const LobbyController = (() => {
     return `player.html${query}`;
   }
 
+  // Updates the status line below the invite link (highlights errors when isError is true)
   function setHostStatus(text, isError = false) {
     const el = $('host-status');
     if (!el) return;
@@ -27,7 +30,15 @@ const LobbyController = (() => {
     el.classList.toggle('connection-error', isError);
   }
 
- 
+  // Hides the lobby header and invite form once the match starts; restores them if disconnected
+  function setHostInGameView(inGame) {
+    const header = $('host-lobby-header');
+    const inviteBox = $('host-invite-box');
+    if (header) header.hidden = inGame;
+    if (inviteBox) inviteBox.hidden = inGame;
+  }
+
+  // Updates a player card (1 or 2) with connected/waiting styles, status label, and name
   function renderSlot(slotNum, connected, statusText, nameText) {
     const slot = $(`slot-p${slotNum}`);
     const dot = $(`dot-p${slotNum}`);
@@ -47,24 +58,16 @@ const LobbyController = (() => {
     }
   }
 
-  // Enables/disables move input and board clicks depending on whether it is the host's turn
+  // Updates turn hint text and syncs clickable squares on the board
   function updateMoveUi() {
-    const moveInput = $('host-move-input');
-    const moveBtn = $('btn-host-send-move');
     const isMyTurn = Boolean(assignedColor && currentTurn === assignedColor);
 
-    if (moveInput) moveInput.disabled = !isMyTurn;
-    if (moveBtn) moveBtn.disabled = !isMyTurn;
-
-    // display turn-specific instructions below the board
     const hintEl = $('host-move-hint');
     if (hintEl) {
       if (!currentTurn) {
         hintEl.textContent = '';
       } else if (isMyTurn) {
-        hintEl.textContent = currentGame === 'checkers'
-          ? 'Your turn! Click a piece then its destination square, or type: pw 0 5 1 4'
-          : 'Your turn! Click a piece then its destination square, or type a move command.';
+        hintEl.textContent = 'Your turn! Click a piece, then click its destination square.';
       } else {
         hintEl.textContent = `Waiting for ${currentTurn} to move…`;
       }
@@ -75,7 +78,7 @@ const LobbyController = (() => {
     }
   }
 
-  // Sends a plain-text move command to WsServer / GameSession
+  // Sends a click-generated move command (e.g., "pw 4 6 4 4") to WsServer / GameSession
   function sendMoveCommand(command) {
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       showFeedback('Not connected to WsServer.', 'error');
@@ -86,17 +89,16 @@ const LobbyController = (() => {
     ws.send(trimmed);
   }
 
-  // Clears match state and hides the board/moves when leaving or resetting the lobby
+  // Clears match state and restores the connection/invite section
   function resetLobbyUi() {
     assignedColor = null;
     currentTurn = '';
+    setHostInGameView(false);
     renderSlot(1, false, 'Waiting…', 'Player 1');
     renderSlot(2, false, 'Waiting…', 'Player 2');
 
     const boardSection = $('host-board');
     if (boardSection) boardSection.hidden = true;
-    const moveForm = $('host-move-controls');
-    if (moveForm) moveForm.hidden = true;
     const winnerEl = $('host-winner');
     if (winnerEl) winnerEl.hidden = true;
     const msgEl = $('host-message');
@@ -109,7 +111,7 @@ const LobbyController = (() => {
   function disconnectHost(sendQuit = false) {
     if (ws) {
       const old = ws;
-      ws = null; 
+      ws = null; // Clear reference first so the close handler doesn't treat this as unexpected
       if (sendQuit && old.readyState === WebSocket.OPEN) {
         try { old.send('quit'); } catch (_) {}
       }
@@ -132,6 +134,7 @@ const LobbyController = (() => {
       renderSlot(1, true, 'Connected', hostIsP1 ? 'Player 1 (You)' : 'Player 1');
       renderSlot(2, true, 'Connected', hostIsP1 ? 'Player 2' : 'Player 2 (You)');
 
+      setHostInGameView(true);
       setHostStatus(`Match started! You are playing as ${assignedColor}.`);
       showFeedback(`Both players connected — you are ${assignedColor}.`, 'success');
       updateMoveUi();
@@ -142,10 +145,9 @@ const LobbyController = (() => {
     const parsed = BoardView.parseBoardText(text, currentGame);
     if (parsed) {
       currentGame = parsed.game;
+      setHostInGameView(true);
       const boardSection = $('host-board');
       if (boardSection) boardSection.hidden = false;
-      const moveForm = $('host-move-controls');
-      if (moveForm) moveForm.hidden = false;
       const preEl = $('host-position');
       if (preEl) preEl.textContent = text;
       if (boardView) {
@@ -154,7 +156,7 @@ const LobbyController = (() => {
       return;
     }
 
-    // 3. Turn update — switches active turn label and click/input permissions
+    // 3. Turn update — switches active turn label and click permissions
     const turnMatch = text.match(/^Current Turn:\s*(White|Black)/i);
     if (turnMatch) {
       currentTurn = turnMatch[1].charAt(0).toUpperCase() + turnMatch[1].slice(1).toLowerCase();
@@ -189,11 +191,14 @@ const LobbyController = (() => {
       return;
     }
 
-    // 6. Opponent disconnected or quit mid-game
+    // 6. Opponent disconnected or quit mid-game — restore connection status view
     if (text.toLowerCase().includes('opponent left')) {
       showFeedback(text, 'error');
+      setHostInGameView(false);
       setHostStatus(text, true);
       renderSlot(assignedColor === 'White' ? 2 : 1, false, 'Disconnected');
+      const boardSection = $('host-board');
+      if (boardSection) boardSection.hidden = true;
       return;
     }
 
@@ -209,16 +214,17 @@ const LobbyController = (() => {
     showFeedback(text, 'info');
   }
 
-  // Opens a WebSocket to WsServer so the host automatically takes the first player slot
+  // Opens a WebSocket to WsServer with ?game=chess|checkers so the host joins as Player 1
   function connectAsHostPlayer(game) {
     disconnectHost(true);
     currentGame = game;
-    setHostStatus(`Connecting to ${WS_URL} as Player 1…`);
+    const wsUrl = `${WS_URL}/?game=${encodeURIComponent(game)}`;
+    setHostStatus(`Connecting to ${wsUrl} as Player 1…`);
 
     try {
-      ws = new WebSocket(WS_URL);
+      ws = new WebSocket(wsUrl);
     } catch (err) {
-      setHostStatus(`Could not connect to ${WS_URL}.`, true);
+      setHostStatus(`Could not connect to ${wsUrl}.`, true);
       showFeedback(`WebSocket error: ${err.message}`, 'error');
       return;
     }
@@ -227,8 +233,8 @@ const LobbyController = (() => {
     ws.addEventListener('open', () => {
       renderSlot(1, true, 'Connected', 'Player 1 (You)');
       renderSlot(2, false, 'Waiting…', 'Player 2');
-      setHostStatus(`Connected to ${WS_URL} as Player 1 (You). Waiting for Player 2 to join…`);
-      showFeedback('Hosted game and joined automatically as Player 1.', 'success');
+      setHostStatus(`Connected as Player 1 (You) for ${gameLabels[game] || game}. Waiting for Player 2…`);
+      showFeedback(`Hosted ${gameLabels[game] || game} and joined automatically as Player 1.`, 'success');
     });
 
     // Forward every incoming server message to the text protocol handler
@@ -238,19 +244,23 @@ const LobbyController = (() => {
 
     // Connection failure (e.g., WsServer is not running)
     ws.addEventListener('error', () => {
+      setHostInGameView(false);
       setHostStatus('Connection error — make sure WsServer is running on port 8080.', true);
-      showFeedback('Could not reach WsServer on ws://localhost:8080.', 'error');
+      showFeedback(`Could not reach WsServer on ${WS_URL}.`, 'error');
     });
 
-    // Unexpected close from the server side
+    // Unexpected close from the server side — return to connection status view
     ws.addEventListener('close', () => {
       if (ws) {
         ws = null;
         assignedColor = null;
         currentTurn = '';
-        setHostStatus('Disconnected from WsServer.', true);
+        setHostInGameView(false);
+        setHostStatus('Connection lost — disconnected from WsServer.', true);
         renderSlot(1, false, 'Disconnected', 'Player 1');
         renderSlot(2, false, 'Waiting…', 'Player 2');
+        const boardSection = $('host-board');
+        if (boardSection) boardSection.hidden = true;
         updateMoveUi();
         showFeedback('Disconnected from WsServer.', 'info');
       }
@@ -274,9 +284,8 @@ const LobbyController = (() => {
     });
   }
 
-  // Wires up the interactive board, buttons, move form, and GameRouter listeners once DOM loads
+  // Wires up the interactive board, buttons, and GameRouter listeners once DOM loads
   function init() {
-    // Initialize clickable board for the host player
     boardView = BoardView.create({
       container: $('host-board-grid'),
       interactive: true,
@@ -290,19 +299,6 @@ const LobbyController = (() => {
       backBtn.addEventListener('click', () => {
         disconnectHost(true);
         GameRouter.goHome();
-      });
-    }
-
-    // Allow manual text move submission in addition to clicking squares
-    const moveForm = $('host-move-controls');
-    const moveInput = $('host-move-input');
-    if (moveForm && moveInput) {
-      moveForm.addEventListener('submit', e => {
-        e.preventDefault();
-        const cmd = moveInput.value.trim();
-        if (!cmd) return;
-        sendMoveCommand(cmd);
-        moveInput.value = '';
       });
     }
 
@@ -326,7 +322,6 @@ const LobbyController = (() => {
     GameRouter.on('gameSelected', game => {
       applyGameVisuals(game);
 
-      // Populate shareable invite link and "Open Player 2 Tab" button
       const playerUrl = resolvePlayerUrl(game);
       const addressInput = $('host-address');
       if (addressInput) addressInput.value = playerUrl;
@@ -337,7 +332,7 @@ const LobbyController = (() => {
       connectAsHostPlayer(game);
     });
 
-    // Disconnect if the host closes or reloads the browser tab
+    // Cleanly disconnect if the host closes or reloads the browser tab
     window.addEventListener('beforeunload', () => {
       disconnectHost(true);
     });

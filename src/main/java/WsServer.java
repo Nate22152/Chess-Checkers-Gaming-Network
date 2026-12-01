@@ -10,12 +10,25 @@ import org.java_websocket.server.WebSocketServer;
 
 public class WsServer extends WebSocketServer{
     
-    private final BlockingDeque<WebSocket> waitingPlayers = new LinkedBlockingDeque<>();
+    private final BlockingDeque<WebSocket> waitingCheckers = new LinkedBlockingDeque<>();
+    private final BlockingDeque<WebSocket> waitingChess = new LinkedBlockingDeque<>();
     private final Map<WebSocket, WsPlayerChannel> channels = new HashMap<>();
 
     public WsServer(int port)
     {
         super(new InetSocketAddress(port));
+    }
+
+    // Extracts ?game=chess or ?game=checkers from the WebSocket handshake path (defaults to checkers)
+    private String parseGameType(ClientHandshake handshake)
+    {
+        if (handshake != null && handshake.getResourceDescriptor() != null) {
+            String desc = handshake.getResourceDescriptor().toLowerCase();
+            if (desc.contains("game=chess")) {
+                return "chess";
+            }
+        }
+        return "checkers";
     }
 
     @Override 
@@ -27,20 +40,23 @@ public class WsServer extends WebSocketServer{
     @Override 
     public void onOpen(WebSocket conn, ClientHandshake handshake)
     {
-        System.out.println("New Socket connection from " + conn.getRemoteSocketAddress());
+        String gameType = parseGameType(handshake);
+        System.out.println("New Socket connection from " + conn.getRemoteSocketAddress() + " (" + gameType + ")");
         channels.put(conn, new WsPlayerChannel(conn));
-        waitingPlayers.add(conn);
 
-        // If we have 2 players waiting, start a game!
-        if (waitingPlayers.size() >= 2) {
-            WebSocket ws1 = waitingPlayers.poll();
-            WebSocket ws2 = waitingPlayers.poll();
+        BlockingDeque<WebSocket> queue = gameType.equals("chess") ? waitingChess : waitingCheckers;
+        queue.add(conn);
+
+        // If we have 2 players waiting for the same game, start a session!
+        if (queue.size() >= 2) {
+            WebSocket ws1 = queue.poll();
+            WebSocket ws2 = queue.poll();
 
             PlayerChannel p1 = channels.get(ws1);
             PlayerChannel p2 = channels.get(ws2);
 
-            System.out.println("Starting a New Game Session (WebSocket)");
-            GameSession gameSession = new GameSession(p1, p2, "checkers");
+            System.out.println("Starting a New Game Session (WebSocket - " + gameType + ")");
+            GameSession gameSession = new GameSession(p1, p2, gameType);
             new Thread(gameSession).start();
         }
     }
@@ -60,7 +76,8 @@ public class WsServer extends WebSocketServer{
         if (channel != null) {
             channel.onClose();
         }
-        waitingPlayers.remove(conn); // in case they left while waiting
+        waitingCheckers.remove(conn); // in case they left while waiting
+        waitingChess.remove(conn);
     }
 
     @Override

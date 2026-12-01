@@ -62,7 +62,7 @@
     <div class="lobby-container">
 
       <!-- Lobby header (game name injected by lobby.js) -->
-      <header class="lobby-header">
+      <header id="host-lobby-header" class="lobby-header">
         <h2 class="lobby-title">
           <span id="lobby-game-name">Game</span> Lobby
         </h2>
@@ -71,7 +71,7 @@
       </header>
 
       <!-- Shareable Player Link & Host Status -->
-      <div class="connection-form">
+      <div id="host-invite-box" class="connection-form">
         <label for="host-address">Invite link for Player 2</label>
         <div class="share-row">
           <input id="host-address" type="url" readonly aria-label="Invite link for Player 2" />
@@ -128,15 +128,6 @@
           <pre id="host-position"></pre>
         </details>
       </section>
-
-      <!-- Host Move Command Input -->
-      <form id="host-move-controls" class="move-controls" hidden>
-        <label for="host-move-input">Move command (or click pieces on the board above)</label>
-        <div class="move-input-row">
-          <input id="host-move-input" type="text" placeholder="e.g. pw 0 5 1 4" autocomplete="off" />
-          <button id="btn-host-send-move" class="btn-start" type="submit">Send Move</button>
-        </div>
-      </form>
 
       <!-- ── Action Buttons ─── -->
       <div class="lobby-actions">

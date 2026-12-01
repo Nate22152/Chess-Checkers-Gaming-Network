@@ -13,7 +13,7 @@
 <body background="assets/checkered-bg.png">
   <main class="page page--active">
     <div class="lobby-container">
-      <header class="lobby-header">
+      <header id="player-header" class="lobby-header">
         <h1 class="site-title">Join a Game</h1>
         <div class="divider"></div>
         <p class="site-subtitle">Connect to WsServer for a live match</p>
@@ -50,15 +50,6 @@
           <pre id="player-board-state"></pre>
         </details>
       </section>
-
-      <!-- Optional Manual Command Input -->
-      <form id="move-controls" class="move-controls" hidden>
-        <label for="move-input">Move command (or click pieces on the board above)</label>
-        <div class="move-input-row">
-          <input id="move-input" type="text" placeholder="e.g. pw 0 5 1 4" autocomplete="off" />
-          <button id="btn-send-move" class="btn-start" type="submit">Send Move</button>
-        </div>
-      </form>
 
       <div class="lobby-actions">
         <a href="host.html" class="btn-back">Main / Host Menu</a>

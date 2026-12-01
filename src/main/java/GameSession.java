@@ -1,5 +1,6 @@
 import GameLogi.Board;
 import GameLogi.CheckersGame;
+import GameLogi.ChessGame;
 import GameLogi.MoveResult;
 import java.io.*;
 // deals with the game session and its states and actions
@@ -9,13 +10,16 @@ class GameSession implements Runnable
     private PlayerChannel p1, p2;
     private Board board;
     private CheckersGame checkers; // only set when the session is a checkers game
+    private ChessGame chess;       // only set when the session is a chess game
 
     public GameSession(PlayerChannel p1, PlayerChannel p2, String gameType) {
         this.p1 = p1;
         this.p2 = p2;
+        this.board = new Board(gameType);
         if (gameType.equalsIgnoreCase("checkers")) {
-            this.board = new Board(gameType);
             this.checkers = new CheckersGame(board);
+        } else {
+            this.chess = new ChessGame(board);
         }
     }
 
@@ -51,30 +55,42 @@ class GameSession implements Runnable
 
             //set the current player to player 1 (White)
             // chess Game Loop
-    private void runChess() throws IOException //////////////////////// insert stuff for chess here
+    // Chess game loop: every move is verified by ChessGame before the board changes
+    private void runChess() throws IOException
     {
-        PlayerChannel currentIn = p1; // set current turn
-        boolean p1Turn = true;
+        System.out.println(board);
+        p1.send("Move format: " + ChessGame.MOVE_FORMAT);
+        p2.send("Move format: " + ChessGame.MOVE_FORMAT);
+        broadcast("Current Turn: " + chess.getTurn());
 
-        while (true) 
+        while (true)
         {
-            // Get the move from the current player
-            String move = currentIn.receive();
-            if (move == null || move.equalsIgnoreCase("quit")) { // change to buttion respose from ui
-                break; // Exit the loop if the player quits or the connection is closed
-            }
-                // Process the move and update the board state
-                // For simplicity, we will just echo the move back to both players
-            broadcast((p1Turn ? "Player 1" : "Player 2") + "moved: " + move);
+            boolean whiteToMove = chess.getTurn().equals(ChessGame.WHITE);
+            PlayerChannel currentIn = whiteToMove ? p1 : p2;
+            String player = chess.getTurn();
 
-                //if(moveValid(1)) // checks if move valid in chess
-            if(true) 
-            {
-                broadcast(move + "not Vaild try again"); 
+            String move = currentIn.receive();
+            if (move == null || move.trim().equalsIgnoreCase("quit")) {
+                PlayerChannel otherPlayer = whiteToMove ? p2 : p1;
+                try {
+                    otherPlayer.send("Your opponent left the game. Returning to lobby...");
+                } catch (IOException ignored) {}
+                break;
             }
-                // Switch turns
-            p1Turn = !p1Turn;
-            currentIn = p1Turn ? p1 : p2;
+
+            MoveResult result = chess.handleCommand(player, move);
+            if (!result.isValid()) {
+                currentIn.send("Error: " + result.getMessage());
+                continue;
+            }
+
+            broadcast(result.getMessage());
+            broadcast(board.toString());
+            if (result.isGameOver()) {
+                broadcast("Game Over: " + result.getWinner() + " wins!");
+                break;
+            }
+            broadcast("Current Turn: " + result.getNextTurn());
         }
     }
 

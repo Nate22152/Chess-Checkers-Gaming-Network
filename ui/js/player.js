@@ -1,26 +1,29 @@
-
+// Interactive player client wired to WsServer.java (port 8080) and GameSession.java.
+// Connects with ?game=chess or ?game=checkers, hides the join form while in-game,
+// and returns to the connection status form if the connection is lost.
 (() => {
   const $ = id => document.getElementById(id);
-  const CHANNEL_NAME = 'ccgn-ws-lobby';
-  const TAB_ID = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  
-  // 'White' | 'Black' | null
+
+  // Active player session state
   let ws = null;
-  let assignedColor = null;   
+  let assignedColor = null; // 'White' | 'Black' | null
   let currentGame = 'checkers';
   let currentTurn = '';
-  let lastBoardText = '';
-  let lastSummary = '';
   let boardView = null;
-  let syncChannel = null;
 
-  function notifyHost(payload) {
-    if (!syncChannel) return;
+  // Appends ?game=chess or ?game=checkers onto the WebSocket URL for WsServer routing
+  function buildWsUrl(baseUrl, game) {
     try {
-      syncChannel.postMessage({ tabId: TAB_ID, ...payload });
-    } catch (_) {}
+      const parsed = new URL(baseUrl);
+      parsed.searchParams.set('game', game);
+      return parsed.toString();
+    } catch (_) {
+      const sep = baseUrl.includes('?') ? '&' : '?';
+      return `${baseUrl}${sep}game=${encodeURIComponent(game)}`;
+    }
   }
 
+  // Updates the status line inside the connection form
   function setStatus(text, isError = false) {
     const el = $('player-status');
     if (!el) return;
@@ -28,22 +31,23 @@
     el.classList.toggle('connection-error', isError);
   }
 
+  // Toggles between the connection setup UI and the active in-game UI
+  function setInGameView(inGame) {
+    const header = $('player-header');
+    const form = $('player-form');
+    if (header) header.hidden = inGame;
+    if (form) form.hidden = inGame;
+  }
+
+  // Updates board click permissions and turn hint text
   function updateMoveUi() {
-    const moveInput = $('move-input');
-    const moveBtn = $('btn-send-move');
     const isMyTurn = Boolean(assignedColor && currentTurn === assignedColor);
-
-    if (moveInput) moveInput.disabled = !isMyTurn;
-    if (moveBtn) moveBtn.disabled = !isMyTurn;
-
     const hintEl = $('player-move-hint');
     if (hintEl) {
       if (!currentTurn) {
         hintEl.textContent = '';
       } else if (isMyTurn) {
-        hintEl.textContent = currentGame === 'checkers'
-          ? 'Your turn! Click a piece then its destination square, or type: pw 0 5 1 4'
-          : 'Your turn! Click a piece then its destination square, or type a move command.';
+        hintEl.textContent = 'Your turn! Click a piece, then click its destination square.';
       } else {
         hintEl.textContent = `Waiting for ${currentTurn} to move…`;
       }
@@ -54,6 +58,7 @@
     }
   }
 
+  // Sends a click-generated move command over the active WebSocket
   function sendMoveCommand(command) {
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       showFeedback('Not connected to WsServer.', 'error');
@@ -64,11 +69,13 @@
     ws.send(trimmed);
   }
 
+  // Restores the Join a Game / WsServer connection section when disconnected
   function resetToDisconnected(reason, isError = false) {
     ws = null;
     assignedColor = null;
     currentTurn = '';
-    lastBoardText = '';
+
+    setInGameView(false);
 
     $('player-connect').disabled = false;
     $('player-connect').textContent = 'Connect';
@@ -77,13 +84,14 @@
 
     $('player-banner').hidden = true;
     $('player-board').hidden = true;
-    $('move-controls').hidden = true;
     $('player-winner').hidden = true;
+    $('player-message').textContent = '';
+    $('player-turn').textContent = '';
 
     setStatus(reason || 'Disconnected.', isError);
-    notifyHost({ type: 'player-disconnected' });
   }
 
+  // Handles plain-text messages from GameSession.java via WsServer
   function handleServerText(rawText) {
     const text = (rawText || '').trim();
     if (!text) return;
@@ -96,10 +104,8 @@
       const label = `Player ${slot} (${assignedColor})`;
       $('player-identity').textContent = label;
       $('player-banner').hidden = false;
-      $('player-connect').textContent = 'Connected';
-      setStatus(`Match started! You are ${label}.`);
+      setInGameView(true);
       showFeedback(`Assigned ${label}.`, 'success');
-      notifyHost({ type: 'player-connected', color: assignedColor });
       updateMoveUi();
       return;
     }
@@ -108,19 +114,12 @@
     const parsed = BoardView.parseBoardText(text, currentGame);
     if (parsed) {
       currentGame = parsed.game;
-      lastBoardText = text;
+      setInGameView(true);
       $('player-board').hidden = false;
-      $('move-controls').hidden = false;
       $('player-board-state').textContent = text;
       if (boardView) {
         boardView.render(parsed.game, parsed.grid, currentTurn);
       }
-      notifyHost({
-        type: 'board-update',
-        boardText: text,
-        turn: currentTurn,
-        summary: lastSummary,
-      });
       return;
     }
 
@@ -132,11 +131,10 @@
         ? `Your Turn (${currentTurn})`
         : `Opponent's Turn (${currentTurn})`;
       updateMoveUi();
-      notifyHost({ type: 'turn-update', turn: currentTurn });
       return;
     }
 
-    // 4. Validation error from GameSession / CheckersGame
+    // 4. Validation error from GameSession / ChessGame / CheckersGame
     if (text.startsWith('Error:')) {
       showFeedback(text, 'error');
       return;
@@ -151,41 +149,45 @@
       $('player-turn').textContent = 'Match Complete';
       showFeedback(text, 'success');
       updateMoveUi();
-      notifyHost({ type: 'game-over', text });
       return;
     }
 
-    // 6. Opponent left
+    // 6. Opponent left — return to connection status view
     if (text.toLowerCase().includes('opponent left')) {
       showFeedback(text, 'error');
-      setStatus(text, true);
+      const old = ws;
+      resetToDisconnected(text, true);
+      if (old) {
+        try { old.close(); } catch (_) {}
+      }
       return;
     }
 
-    // 7. Move format or move summary line
+    // 7. Move format help line — log quietly
     if (text.startsWith('Move format:')) {
       showFeedback(text, 'info');
       return;
     }
 
-    lastSummary = text;
     $('player-message').textContent = text;
     showFeedback(text, 'info');
   }
 
-  function connect(url, game) {
+  // Opens a WebSocket connection to WsServer for the selected game
+  function connect(baseUrl, game) {
     if (ws) {
       try { ws.close(); } catch (_) {}
       ws = null;
     }
 
     currentGame = game;
+    const wsUrl = buildWsUrl(baseUrl, game);
     $('player-connect').disabled = true;
     $('player-connect').textContent = 'Connecting…';
-    setStatus(`Connecting to ${url}…`);
+    setStatus(`Connecting to ${wsUrl}…`);
 
     try {
-      ws = new WebSocket(url);
+      ws = new WebSocket(wsUrl);
     } catch (err) {
       resetToDisconnected('Invalid WebSocket URL.', true);
       showFeedback(`Invalid WebSocket URL: ${err.message}`, 'error');
@@ -195,11 +197,10 @@
     ws.addEventListener('open', () => {
       $('player-address').disabled = true;
       $('player-game').disabled = true;
+      setInGameView(true);
       $('player-banner').hidden = false;
-      $('player-identity').textContent = 'Connected — waiting for opponent…';
-      setStatus(`Connected to ${url}. Waiting for a second player to join WsServer…`);
-      showFeedback(`Connected to ${url}.`, 'success');
-      notifyHost({ type: 'player-connected', color: null });
+      $('player-identity').textContent = `Connected (${game.toUpperCase()}) — waiting for opponent…`;
+      showFeedback(`Connected to ${wsUrl}.`, 'success');
     });
 
     ws.addEventListener('message', event => {
@@ -208,12 +209,13 @@
 
     ws.addEventListener('error', () => {
       showFeedback('WebSocket error — make sure WsServer is running on port 8080.', 'error');
+      setInGameView(false);
       setStatus('Connection error. Make sure WsServer is running on port 8080.', true);
     });
 
     ws.addEventListener('close', () => {
       if (ws) {
-        resetToDisconnected('Disconnected from WsServer.', true);
+        resetToDisconnected('Connection lost — disconnected from WsServer.', true);
         showFeedback('Disconnected from WsServer.', 'info');
       }
     });
@@ -224,26 +226,7 @@
     const gameSelect = $('player-game');
     const connectBtn = $('player-connect');
     const form = $('player-form');
-    const moveForm = $('move-controls');
-    const moveInput = $('move-input');
     const leaveBtn = $('btn-leave-game');
-
-    if (typeof BroadcastChannel !== 'undefined') {
-      syncChannel = new BroadcastChannel(CHANNEL_NAME);
-      syncChannel.addEventListener('message', event => {
-        if (event.data && event.data.type === 'host-ping' && ws && ws.readyState === WebSocket.OPEN) {
-          notifyHost({ type: 'player-connected', color: assignedColor });
-          if (lastBoardText) {
-            notifyHost({
-              type: 'board-update',
-              boardText: lastBoardText,
-              turn: currentTurn,
-              summary: lastSummary,
-            });
-          }
-        }
-      });
-    }
 
     const params = new URLSearchParams(window.location.search);
     addressInput.value = params.get('ws') || 'ws://localhost:8080';
@@ -278,26 +261,16 @@
       connect(url, gameSelect.value);
     });
 
-    moveForm.addEventListener('submit', e => {
-      e.preventDefault();
-      const cmd = moveInput.value.trim();
-      if (!cmd) return;
-      sendMoveCommand(cmd);
-      moveInput.value = '';
-    });
-
     leaveBtn.addEventListener('click', () => {
       if (ws && ws.readyState === WebSocket.OPEN) {
         try { ws.send('quit'); } catch (_) {}
-        const old = ws;
-        resetToDisconnected('You left the game.', false);
-        try { old.close(); } catch (_) {}
-        showFeedback('Left the game.', 'info');
       }
-    });
-
-    window.addEventListener('beforeunload', () => {
-      notifyHost({ type: 'player-disconnected' });
+      const old = ws;
+      resetToDisconnected('You left the game.', false);
+      if (old) {
+        try { old.close(); } catch (_) {}
+      }
+      showFeedback('Left the game.', 'info');
     });
   });
 })();

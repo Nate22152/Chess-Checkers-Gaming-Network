@@ -293,8 +293,7 @@ body {
 /* ── Connection Form & Log ────────────────────────────────────── */
 .connection-form,
 .connection-log,
-.player-banner,
-.move-controls {
+.player-banner {
   width: 100%;
   max-width: 560px;
   padding: 1rem 1.25rem;
@@ -318,8 +317,7 @@ body {
 }
 
 .connection-form input,
-.connection-form select,
-.move-controls input {
+.connection-form select {
   width: 100%;
   padding: 0.6rem 0.75rem;
   border: 1px solid;
@@ -362,11 +360,8 @@ body {
   gap: 0.9rem;
 }
 
-.spectator-board[hidden],
-.move-controls[hidden],
-.player-banner[hidden],
-.winner-banner[hidden] {
-  display: none;
+[hidden] {
+  display: none !important;
 }
 
 .turn-badge {
@@ -424,6 +419,13 @@ body {
   cursor: pointer;
 }
 
+.move-dot {
+  width: 32%;
+  height: 32%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
 .checker-disc {
   width: 74%;
   height: 74%;
@@ -462,23 +464,6 @@ body {
   font-family: Consolas, 'Courier New', monospace;
   font-size: 0.85rem;
   line-height: 1.35;
-}
-
-/* Move Controls Form */
-.move-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.move-input-row {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.move-input-row input {
-  flex: 1 1 200px;
 }
 
 .player-banner {
