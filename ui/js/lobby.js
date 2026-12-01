@@ -4,7 +4,9 @@ const LobbyController = (() => {
   // Shorthand DOM lookup helper and game/server configuration
   const $ = id => document.getElementById(id);
   const gameLabels = { chess: 'Chess', checkers: 'Checkers' };
-  const WS_URL = 'ws://localhost:8080';
+  const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsHost = window.location.host || 'localhost:8080';
+  const WS_URL = `${wsProtocol}//${wsHost}/ws`;
 
   // Active session state for the host player
   let ws = null;              // Live WebSocket connection to WsServer

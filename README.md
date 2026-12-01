@@ -17,7 +17,19 @@ ui/                   Browser host and player pages, styles, and scripts
 
 ## Browser UI
 
-Run `WsServer` with the Java-WebSocket and SLF4J libraries on its classpath. Open the [host screen](ui/host.html), choose Chess or Checkers, and use the lobby invite to open the [player screen](ui/player.html). The match starts when both players connect to the same game on port 8080.
+### Run locally with Docker Desktop
+
+1. Start Docker Desktop.
+2. From the repository root, run `docker compose up --build`.
+3. Open [http://localhost:8081](http://localhost:8081), choose Chess or Checkers, and use the invite link to join with a second browser tab.
+4. Stop the containers with `Ctrl+C`, then run `docker compose down` to remove them.
+
+The browser UI is served on port 8081, while Nginx forwards its WebSocket connections to the Java server. To let another device on your local network join, open `http://<your-computer-LAN-IP>:8081` on that device and allow port 8081 through the computer's firewall if prompted. Both players must be able to reach the computer running Docker; this does not publish the game to the public internet.
+
+The UI selects the WebSocket host from the page URL, so invite links work both on localhost and on a LAN address. The game server listens on port 8080 inside the Compose network.
+
+## Code Updates
+pull then "docker compose up --build -d"
 
 ## Move commands
 

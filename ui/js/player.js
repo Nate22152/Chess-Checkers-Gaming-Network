@@ -229,7 +229,9 @@
     const leaveBtn = $('btn-leave-game');
 
     const params = new URLSearchParams(window.location.search);
-    addressInput.value = params.get('ws') || 'ws://localhost:8080';
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsHost = window.location.host || 'localhost:8080';
+    addressInput.value = params.get('ws') || `${wsProtocol}//${wsHost}/ws`;
     const paramGame = (params.get('game') || '').toLowerCase();
     if (paramGame === 'chess' || paramGame === 'checkers') {
       gameSelect.value = paramGame;

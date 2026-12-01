@@ -1,0 +1,6 @@
+.git
+.vscode
+target
+out
+lib
+*.class
