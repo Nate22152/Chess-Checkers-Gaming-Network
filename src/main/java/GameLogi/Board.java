@@ -8,7 +8,10 @@ public class Board
 
     public Board(String gameType)
     {
-        switch(gameType)
+        if (gameType == null) {
+            throw new IllegalArgumentException("Unsupported game type: null");
+        }
+        switch(gameType.toLowerCase())
         {
             case "chess":
                 chessBoard();
@@ -24,16 +27,13 @@ public class Board
     private void chessBoard()
     {
         grid = new Piece[8][8];
-        // Initialize chess pieces on the board
-        // For simplicity, we can just place pawns and rooks as an example
+        String[] backRank = { "Rook", "Knight", "Bishop", "Queen", "King", "Bishop", "Knight", "Rook" };
         for (int i = 0; i < 8; i++) {
+            grid[0][i] = new Piece(backRank[i], "Black");
             grid[1][i] = new Piece("Pawn", "Black");
             grid[6][i] = new Piece("Pawn", "White");
+            grid[7][i] = new Piece(backRank[i], "White");
         }
-        grid[0][0] = new Piece("Rook", "Black");
-        grid[0][7] = new Piece("Rook", "Black");
-        grid[7][0] = new Piece("Rook", "White");
-        grid[7][7] = new Piece("Rook", "White");
     }
 
     private void checkersBoard()
