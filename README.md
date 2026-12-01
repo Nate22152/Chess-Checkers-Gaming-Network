@@ -17,7 +17,7 @@ ui/                   Browser host and player pages, styles, and scripts
 
 ## Browser UI
 
-See the [UI README](ui/README.md) for the host and player pages
+Run `WsServer` with the Java-WebSocket and SLF4J libraries on its classpath. Open the [host screen](ui/host.html), choose Chess or Checkers, and use the lobby invite to open the [player screen](ui/player.html). The match starts when both players connect to the same game on port 8080.
 
 ## Move commands
 
