@@ -1,6 +1,7 @@
 package GameLogi;
 
 // Server-side move verification for Checkers.
+// CURRENTLY ALL ATTACK ACTIONS ARE FORCED. CHECK LATER
 // Owns the turn, the multi-jump state and the winner; the board is only changed by valid moves.
 //
 // Orientation (matches Board.checkersBoard):
