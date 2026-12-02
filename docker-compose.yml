@@ -1,0 +1,17 @@
+services:
+  game-server:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "8080"
+
+  web:
+    image: nginx:alpine
+    depends_on:
+      - game-server
+    ports:
+      - "8081:80"
+    volumes:
+      - ./ui:/usr/share/nginx/html:ro
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped

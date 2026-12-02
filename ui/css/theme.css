@@ -1,17 +1,17 @@
 
 :root {
   /* Brand palette */
-  --color-bg-primary:       #0d0f1a;   
-  --color-bg-secondary:     #161929;   
-  --color-bg-panel:         rgba(13, 15, 26, 0.90); 
-  --color-bg-tertiary:      #1e2235;   
-  --color-border:           #2b3055;   
-  --color-border-glow:      #4a5aaa;   
+  --color-bg-primary:       #0d0f1a;
+  --color-bg-secondary:     #161929;
+  --color-bg-panel:         rgba(13, 15, 26, 0.90);
+  --color-bg-tertiary:      #1e2235;
+  --color-border:           #2b3055;
+  --color-border-glow:      #4a5aaa;
 
   /* Text */
-  --color-text-primary:     #e8ecf4;   
-  --color-text-secondary:   #b4bdd4;   
-  --color-text-muted:       #6b7694;   
+  --color-text-primary:     #e8ecf4;
+  --color-text-secondary:   #b4bdd4;
+  --color-text-muted:       #6b7694;
 
   /* Accent — Chess (gold) */
   --color-chess-primary:    #c9a84c;

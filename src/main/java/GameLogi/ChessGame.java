@@ -1,310 +1,305 @@
 package GameLogi;
 
-// Server-side move verification for Chess.
-// Orientation (matches Board.chessBoard):
-//   Black starts on rows 0-1, pawns advance toward row 7.
-//   White starts on rows 6-7, pawns advance toward row 0.
-//   White moves first.
-public class ChessGame
-{
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Verifies moves against the session's board, including the moving king's safety. */
+public class ChessGame {
     public static final String WHITE = "White";
     public static final String BLACK = "Black";
-    public static final String MOVE_FORMAT = "(piece) (fromCol) (fromRow) (toCol) (toRow), e.g. pw 4 6 4 4";
+    public static final String MOVE_FORMAT =
+            "(fromCol) (fromRow) (toCol) (toRow) with an optional piece name, e.g. pw 4 6 4 4, "
+            + "or move (piece) (toCol) (toRow). On promotion append q, rk, bs or kn (default q).";
+    // Browsers send both squares. The terminal client sends just the destination.
+    private static final String PROMOTION = "(?:\\s+(?<promotion>q|rk|bs|kn))?";
+    private static final Pattern FROM_TO = Pattern.compile(
+            "(?:move\\s+)?(?:(?<piece>[a-z]+)\\s+)?(?<fromCol>[0-7])\\s*(?<fromRow>[0-7])\\s*"
+            + "(?<toCol>[0-7])\\s*(?<toRow>[0-7])" + PROMOTION);
+    private static final Pattern TO = Pattern.compile(
+            "(?:move\\s+)?(?<piece>[a-z]+)\\s+(?<toCol>[0-7])\\s+(?<toRow>[0-7])" + PROMOTION);
 
     private final Board board;
     private String turn = WHITE;
-    private String winner = null;
+    private MoveResult ending;
+    // Indexed by home row (Black/White), then rook side (queenside/kingside)
+    private final boolean[][] castleRights = {{true, true}, {true, true}};
+    private int enPassantRow = -1;
+    private int enPassantCol = -1;
 
-    public ChessGame()
-    {
+    public ChessGame() {
         this(new Board("chess"));
     }
 
-    public ChessGame(Board board)
-    {
+    public ChessGame(Board board) {
         this.board = board;
     }
 
-    public Board getBoard()
-    {
+    public Board getBoard() {
         return board;
     }
 
-    public String getTurn()
-    {
+    public String getTurn() {
         return turn;
     }
 
-    public String getWinner()
-    {
-        return winner;
+    public String getWinner() {
+        return ending == null ? null : ending.getWinner();
     }
 
-    // Parses a chess move command:
-    //   pw 4 6 4 4  |  move rk 0 7 0 5  |  4 6 4 4
-    public MoveResult handleCommand(String player, String line)
-    {
-        if (line == null || line.trim().isEmpty()) {
-            return error("Empty move. Format: " + MOVE_FORMAT);
-        }
-        String trimmed = line.trim().toLowerCase();
-        if (trimmed.startsWith("move ")) {
-            trimmed = trimmed.substring(5).trim();
-        }
-        String[] tokens = trimmed.split("\\s+");
-        String expectedType = null;
-        String coords;
+    public MoveResult move(String player, int fromRow, int fromCol, int toRow, int toCol) {
+        return handleCommand(player, fromCol + " " + fromRow + " " + toCol + " " + toRow);
+    }
 
-        if (tokens.length >= 2 && !tokens[0].matches("\\d+")) {
-            expectedType = parsePieceType(tokens[0]);
-            if (expectedType == null) {
-                return error("Unknown piece '" + tokens[0] + "'. Use pw, rk, kn, bs, q, or k.");
-            }
-            StringBuilder sb = new StringBuilder();
-            for (int i = 1; i < tokens.length; i++) {
-                sb.append(tokens[i]);
-            }
-            coords = sb.toString();
-        } else {
-            coords = trimmed.replaceAll("\\s+", "");
+    public MoveResult handleCommand(String player, String line) {
+        if (ending != null) return error("The game is over.");
+        if (!turn.equals(player)) return error("It is not your turn.");
+        String input = line == null ? "" : line.trim().toLowerCase(Locale.ROOT);
+        Matcher command = FROM_TO.matcher(input);
+        boolean hasSource = command.matches();
+        if (!hasSource) {
+            command = TO.matcher(input);
+            if (!command.matches()) return error("Invalid move. Format: " + MOVE_FORMAT);
         }
 
-        if (!coords.matches("\\d{4}")) {
-            return error("Could not read the positions. Format: " + MOVE_FORMAT);
-        }
+        String code = command.group("piece");
+        String type = code == null ? null : pieceType(code);
+        if (code != null && type == null) return error("Unknown piece '" + code + "'.");
+        int toCol = Integer.parseInt(command.group("toCol"));
+        int toRow = Integer.parseInt(command.group("toRow"));
+        String promotion = command.group("promotion");
 
-        int fromCol = coords.charAt(0) - '0';
-        int fromRow = coords.charAt(1) - '0';
-        int toCol = coords.charAt(2) - '0';
-        int toRow = coords.charAt(3) - '0';
-
-        if (expectedType != null && board.inBounds(fromRow, fromCol)) {
+        Move move = null;
+        if (hasSource) {
+            int fromCol = Integer.parseInt(command.group("fromCol"));
+            int fromRow = Integer.parseInt(command.group("fromRow"));
             Piece piece = board.getPiece(fromRow, fromCol);
-            if (piece != null && !piece.getType().equalsIgnoreCase(expectedType)) {
-                return error("The piece at " + describe(fromRow, fromCol) + " is a " + piece.getType() + ".");
+            if (piece != null && player.equals(piece.getColor()) && (type == null || type.equals(piece.getType()))) {
+                move = legalMove(fromRow, fromCol, toRow, toCol);
             }
-        }
-
-        return move(player, fromRow, fromCol, toRow, toCol);
-    }
-
-    public MoveResult move(String player, int fromRow, int fromCol, int toRow, int toCol)
-    {
-        if (winner != null) {
-            return error("The game is over. " + winner + " won.");
-        }
-        if (!turn.equals(player)) {
-            return error("It is not your turn.");
-        }
-        if (!board.inBounds(fromRow, fromCol) || !board.inBounds(toRow, toCol)) {
-            return error("Columns and rows must be between 0 and " + (Board.SIZE - 1) + ".");
-        }
-        if (fromRow == toRow && fromCol == toCol) {
-            return error("Start and destination squares cannot be the same.");
-        }
-
-        Piece piece = board.getPiece(fromRow, fromCol);
-        if (piece == null) {
-            return error("There is no piece at " + describe(fromRow, fromCol) + ".");
-        }
-        if (!piece.getColor().equals(player)) {
-            return error("The piece at " + describe(fromRow, fromCol) + " is not yours.");
-        }
-
-        Piece target = board.getPiece(toRow, toCol);
-        if (target != null && target.getColor().equals(player)) {
-            return error("You cannot capture your own piece at " + describe(toRow, toCol) + ".");
-        }
-
-        if (!isPseudoLegal(piece, fromRow, fromCol, toRow, toCol)) {
-            return error("Illegal " + piece.getType() + " move to " + describe(toRow, toCol) + ".");
-        }
-
-        // Simulate move to ensure player does not leave their own King in check
-        board.setPiece(toRow, toCol, piece);
-        board.clearSquare(fromRow, fromCol);
-        boolean leavesKingInCheck = isKingInCheck(player);
-        if (leavesKingInCheck) {
-            board.setPiece(fromRow, fromCol, piece);
-            board.setPiece(toRow, toCol, target);
-            return error("That move leaves your King in check.");
-        }
-
-        // Pawn promotion to Queen
-        boolean promoted = false;
-        if (piece.getType().equals("Pawn") && (toRow == 0 || toRow == Board.SIZE - 1)) {
-            board.setPiece(toRow, toCol, new Piece("Queen", player));
-            promoted = true;
-        }
-
-        String opponent = opponentOf(player);
-        if (target != null && target.getType().equals("King")) {
-            winner = player;
-            turn = opponent;
-            return new MoveResult(true, player + " captured the King and wins!", turn, winner);
-        }
-
-        turn = opponent;
-        boolean opponentInCheck = isKingInCheck(opponent);
-        boolean opponentHasMove = hasAnyLegalMove(opponent);
-
-        if (!opponentHasMove) {
-            if (opponentInCheck) {
-                winner = player;
-                return new MoveResult(true, "Checkmate! " + player + " wins!", turn, winner);
-            } else {
-                winner = "Draw";
-                return new MoveResult(true, "Stalemate! The game is a draw.", turn, winner);
-            }
-        }
-
-        String summary = player + " moved " + piece.getType()
-                + (target != null ? " capturing " + target.getType() : "")
-                + " to " + describe(toRow, toCol)
-                + (promoted ? " (promoted to Queen)" : "")
-                + (opponentInCheck ? " — Check!" : ".");
-        return new MoveResult(true, summary, turn, null);
-    }
-
-    // ---- rules helpers ----
-
-    private boolean isPseudoLegal(Piece piece, int r1, int c1, int r2, int c2)
-    {
-        int dr = r2 - r1;
-        int dc = c2 - c1;
-        int adr = Math.abs(dr);
-        int adc = Math.abs(dc);
-        Piece target = board.getPiece(r2, c2);
-
-        switch (piece.getType()) {
-            case "Pawn": {
-                int dir = piece.getColor().equals(WHITE) ? -1 : 1;
-                int startRow = piece.getColor().equals(WHITE) ? 6 : 1;
-                if (dc == 0 && dr == dir && target == null) {
-                    return true;
-                }
-                if (dc == 0 && r1 == startRow && dr == 2 * dir
-                        && target == null && board.getPiece(r1 + dir, c1) == null) {
-                    return true;
-                }
-                if (adc == 1 && dr == dir && target != null && !target.getColor().equals(piece.getColor())) {
-                    return true;
-                }
-                return false;
-            }
-            case "Rook":
-                return (dr == 0 || dc == 0) && isPathClear(r1, c1, r2, c2);
-            case "Bishop":
-                return (adr == adc) && isPathClear(r1, c1, r2, c2);
-            case "Queen":
-                return (dr == 0 || dc == 0 || adr == adc) && isPathClear(r1, c1, r2, c2);
-            case "Knight":
-                return (adr == 2 && adc == 1) || (adr == 1 && adc == 2);
-            case "King":
-                return adr <= 1 && adc <= 1;
-            default:
-                return false;
-        }
-    }
-
-    private boolean isPathClear(int r1, int c1, int r2, int c2)
-    {
-        int stepR = Integer.signum(r2 - r1);
-        int stepC = Integer.signum(c2 - c1);
-        int r = r1 + stepR;
-        int c = c1 + stepC;
-        while (r != r2 || c != c2) {
-            if (board.getPiece(r, c) != null) {
-                return false;
-            }
-            r += stepR;
-            c += stepC;
-        }
-        return true;
-    }
-
-    private boolean isKingInCheck(String player)
-    {
-        int kingR = -1, kingC = -1;
-        for (int r = 0; r < Board.SIZE; r++) {
-            for (int c = 0; c < Board.SIZE; c++) {
-                Piece p = board.getPiece(r, c);
-                if (p != null && p.getColor().equals(player) && p.getType().equals("King")) {
-                    kingR = r;
-                    kingC = c;
-                    break;
+        } else {
+            for (int row = 0; row < Board.SIZE; row++) {
+                for (int col = 0; col < Board.SIZE; col++) {
+                    if (!isPiece(row, col, player, type)) continue;
+                    Move candidate = legalMove(row, col, toRow, toCol);
+                    if (candidate == null) continue;
+                    if (move != null) return error("Ambiguous move. Specify the starting column and row.");
+                    move = candidate;
                 }
             }
         }
-        if (kingR == -1) {
-            return false;
+        if (move == null) return error("That piece cannot legally move to that square.");
+        boolean promotes = move.piece.getType().equals("Pawn") && (toRow == 0 || toRow == 7);
+        if (promotion != null && !promotes) return error("Only a pawn reaching its last rank can promote.");
+
+        move.apply();
+        updateRights(move);
+        String promotedType = null;
+        if (promotes) {
+            promotedType = promotion == null ? "Queen" : pieceType(promotion);
+            board.setPiece(toRow, toCol, new Piece(promotedType, player));
         }
-        String attacker = opponentOf(player);
-        for (int r = 0; r < Board.SIZE; r++) {
-            for (int c = 0; c < Board.SIZE; c++) {
-                Piece p = board.getPiece(r, c);
-                if (p != null && p.getColor().equals(attacker)) {
-                    if (isPseudoLegal(p, r, c, kingR, kingC)) {
-                        return true;
-                    }
-                }
-            }
+        turn = opponent(player);
+        boolean check = inCheck(turn);
+        if (!hasLegalMove(turn)) {
+            ending = check ? new MoveResult(true, "Checkmate! " + player + " wins.", turn, player)
+                           : MoveResult.draw("Draw by stalemate.", turn);
+            return ending;
         }
-        return false;
+        String summary = player + " moved " + move.piece.getType()
+                + (move.captured == null ? "" : " capturing " + move.captured.getType())
+                + " to col " + toCol + ", row " + toRow
+                + (promotedType == null ? "" : " (promoted to " + promotedType + ")") + ".";
+        return new MoveResult(true, summary + (check ? " Check." : ""), turn, null);
     }
 
-    private boolean hasAnyLegalMove(String player)
-    {
-        for (int r1 = 0; r1 < Board.SIZE; r1++) {
-            for (int c1 = 0; c1 < Board.SIZE; c1++) {
-                Piece p = board.getPiece(r1, c1);
-                if (p == null || !p.getColor().equals(player)) continue;
-                for (int r2 = 0; r2 < Board.SIZE; r2++) {
-                    for (int c2 = 0; c2 < Board.SIZE; c2++) {
-                        if (r1 == r2 && c1 == c2) continue;
-                        Piece target = board.getPiece(r2, c2);
-                        if (target != null && target.getColor().equals(player)) continue;
-                        if (!isPseudoLegal(p, r1, c1, r2, c2)) continue;
-                        board.setPiece(r2, c2, p);
-                        board.clearSquare(r1, c1);
-                        boolean inCheck = isKingInCheck(player);
-                        board.setPiece(r1, c1, p);
-                        board.setPiece(r2, c2, target);
-                        if (!inCheck) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        return false;
+    private MoveResult error(String message) {
+        return new MoveResult(false, message, turn, getWinner(), ending != null);
     }
 
-    private static String parsePieceType(String code)
-    {
+    private static String pieceType(String code) {
         switch (code) {
             case "pw": case "p": case "pawn": return "Pawn";
             case "rk": case "r": case "rook": return "Rook";
             case "kn": case "n": case "knight": return "Knight";
             case "bs": case "b": case "bishop": return "Bishop";
-            case "q":  case "queen": return "Queen";
-            case "k":  case "king": return "King";
+            case "q": case "queen": return "Queen";
+            case "k": case "king": return "King";
             default: return null;
         }
     }
 
-    private MoveResult error(String message)
-    {
-        return new MoveResult(false, message, turn, winner);
-    }
-
-    private static String describe(int row, int col)
-    {
-        return "col " + col + ", row " + row;
-    }
-
-    private static String opponentOf(String player)
-    {
+    private static String opponent(String player) {
         return player.equals(WHITE) ? BLACK : WHITE;
+    }
+
+    private boolean isPiece(int row, int col, String color, String type) {
+        Piece piece = board.getPiece(row, col);
+        return piece != null && piece.getColor().equals(color) && piece.getType().equals(type);
+    }
+
+    // Callers supply an occupied source square and in-bounds coordinates.
+    private Move legalMove(int row, int col, int toRow, int toCol) {
+        Piece piece = board.getPiece(row, col);
+        String color = piece.getColor();
+        Piece target = board.getPiece(toRow, toCol);
+        if (target != null && (color.equals(target.getColor()) || target.getType().equals("King"))) return null;
+
+        int dr = toRow - row, dc = toCol - col;
+        if (piece.getType().equals("Pawn")) {
+            int forward = color.equals("White") ? -1 : 1;
+            if (dc == 0) {
+                if (target != null) return null;
+                if (dr != forward && !(row == (forward == -1 ? 6 : 1) && dr == 2 * forward
+                        && board.getPiece(row + forward, col) == null)) return null;
+            } else {
+                if (dr != forward || Math.abs(dc) != 1) return null;
+                if (target == null && (toRow != enPassantRow || toCol != enPassantCol)) return null;
+            }
+        } else if (piece.getType().equals("King") && dr == 0 && Math.abs(dc) == 2) {
+            if (!canCastle(row, col, toCol, color)) return null;
+        } else if (!attacks(row, col, toRow, toCol)) {
+            return null;
+        }
+
+        // Simulate the full move so pins, king captures of protected pieces and
+        // discovered attacks after en passant are all tested on the resulting board.
+        Move move = new Move(row, col, toRow, toCol);
+        move.apply();
+        boolean safe = !inCheck(color);
+        move.undo();
+        return safe ? move : null;
+    }
+
+    private boolean canCastle(int row, int col, int toCol, String color) {
+        int homeRow = color.equals("White") ? 7 : 0;
+        int side = toCol < col ? 0 : 1;
+        int rookCol = side == 0 ? 0 : 7;
+        if (row != homeRow || col != 4 || !castleRights[row / 7][side]
+                || !isPiece(row, rookCol, color, "Rook") || !clearPath(row, col, row, rookCol)) return false;
+        String enemy = opponent(color);
+        return !isAttacked(row, col, enemy) && !isAttacked(row, (col + toCol) / 2, enemy);
+    }
+
+    private void updateRights(Move move) {
+        if (move.piece.getType().equals("King")) {
+            int side = move.piece.getColor().equals("White") ? 1 : 0;
+            castleRights[side][0] = castleRights[side][1] = false;
+        }
+        // Leaving a rook's home corner or capturing there permanently loses that right.
+        revokeCorner(move.row, move.col);
+        revokeCorner(move.toRow, move.toCol);
+        if (move.piece.getType().equals("Pawn") && Math.abs(move.row - move.toRow) == 2) {
+            enPassantRow = (move.row + move.toRow) / 2;
+            enPassantCol = move.col;
+        } else {
+            enPassantRow = enPassantCol = -1;
+        }
+    }
+
+    private void revokeCorner(int row, int col) {
+        if ((row == 0 || row == 7) && (col == 0 || col == 7)) {
+            castleRights[row / 7][col / 7] = false;
+        }
+    }
+
+    private boolean hasLegalMove(String color) {
+        for (int row = 0; row < Board.SIZE; row++) {
+            for (int col = 0; col < Board.SIZE; col++) {
+                Piece piece = board.getPiece(row, col);
+                if (piece == null || !color.equals(piece.getColor())) continue;
+                for (int toRow = 0; toRow < Board.SIZE; toRow++) {
+                    for (int toCol = 0; toCol < Board.SIZE; toCol++) {
+                        if (legalMove(row, col, toRow, toCol) != null) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean inCheck(String color) {
+        for (int row = 0; row < Board.SIZE; row++) {
+            for (int col = 0; col < Board.SIZE; col++) {
+                if (isPiece(row, col, color, "King")) return isAttacked(row, col, opponent(color));
+            }
+        }
+        throw new IllegalStateException("Missing " + color + " king");
+    }
+
+    // Attack geometry is independent of whose turn it is or whether the attacker is pinned.
+    private boolean isAttacked(int toRow, int toCol, String byColor) {
+        for (int row = 0; row < Board.SIZE; row++) {
+            for (int col = 0; col < Board.SIZE; col++) {
+                Piece piece = board.getPiece(row, col);
+                if (piece != null && piece.getColor().equals(byColor) && attacks(row, col, toRow, toCol)) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean attacks(int row, int col, int toRow, int toCol) {
+        int dr = Math.abs(toRow - row), dc = Math.abs(toCol - col);
+        if (dr == 0 && dc == 0) return false;
+        Piece piece = board.getPiece(row, col);
+        switch (piece.getType()) {
+            case "Pawn": return dc == 1 && toRow - row == (piece.getColor().equals("White") ? -1 : 1);
+            case "Knight": return dr * dc == 2;
+            case "King": return Math.max(dr, dc) == 1;
+            case "Bishop": return dr == dc && clearPath(row, col, toRow, toCol);
+            case "Rook": return (dr == 0 || dc == 0) && clearPath(row, col, toRow, toCol);
+            case "Queen": return (dr == dc || dr == 0 || dc == 0) && clearPath(row, col, toRow, toCol);
+            default: return false;
+        }
+    }
+
+    private boolean clearPath(int row, int col, int toRow, int toCol) {
+        int rowStep = Integer.signum(toRow - row), colStep = Integer.signum(toCol - col);
+        row += rowStep;
+        col += colStep;
+        while (row != toRow || col != toCol) {
+            if (board.getPiece(row, col) != null) return false;
+            row += rowStep;
+            col += colStep;
+        }
+        return true;
+    }
+
+    /** Stores exactly the squares needed to apply a move and reverse a trial move. */
+    private class Move {
+        final int row, col, toRow, toCol, captureRow;
+        final Piece piece, captured;
+        final boolean castles;
+
+        Move(int row, int col, int toRow, int toCol) {
+            this.row = row;
+            this.col = col;
+            this.toRow = toRow;
+            this.toCol = toCol;
+            piece = board.getPiece(row, col);
+            boolean enPassant = piece.getType().equals("Pawn") && col != toCol && board.getPiece(toRow, toCol) == null;
+            captureRow = enPassant ? row : toRow;
+            captured = board.getPiece(captureRow, toCol);
+            castles = piece.getType().equals("King") && Math.abs(toCol - col) == 2;
+        }
+
+        void apply() {
+            board.clearSquare(row, col);
+            board.clearSquare(captureRow, toCol);
+            board.setPiece(toRow, toCol, piece);
+            if (castles) moveRook(toCol < col ? 0 : 7, (col + toCol) / 2);
+        }
+
+        void undo() {
+            if (castles) moveRook((col + toCol) / 2, toCol < col ? 0 : 7);
+            board.clearSquare(toRow, toCol);
+            board.setPiece(captureRow, toCol, captured);
+            board.setPiece(row, col, piece);
+        }
+
+        private void moveRook(int fromCol, int destCol) {
+            board.setPiece(row, destCol, board.getPiece(row, fromCol));
+            board.clearSquare(row, fromCol);
+        }
     }
 }

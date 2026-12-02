@@ -7,9 +7,18 @@ public class Client
     private BufferedReader consoleIn = null;   // reads data from the Keyboards
     private BufferedReader serverIn = null; // reads from server
     private PrintWriter serverOut = null; // sends data to the server 
-
+    private ChessPlayer chessPlayer = null;
     public Client(String address, int port)
     {
+        this(address, port, false);
+    }
+
+    public Client(String address, int port, boolean isChess)
+    {
+    if (isChess)
+    {
+        chessPlayer = new ChessPlayer();
+    }
         // establish a connection
         try
         {
@@ -39,6 +48,12 @@ public class Client
                 while((serverMessage = serverIn.readLine()) != null)
                 {
                     System.out.println(serverMessage);
+
+                    // Process chess server messages
+                    if (chessPlayer != null)
+                    {
+                        chessPlayer.handleServerMessage(serverMessage);
+                    }
                 }
             }catch(IOException e)
             {
@@ -53,8 +68,24 @@ public class Client
             while(!line.equalsIgnoreCase("over") && !line.equalsIgnoreCase("quit"))
             {
                 line = consoleIn.readLine();
-                if(line != null)
+                if (line == null)
                 {
+                    break;
+                }
+
+                if (chessPlayer != null)
+                {
+                    // Process chess player input
+                    String move = chessPlayer.prepareMove(line);
+
+                    if (move != null)
+                    {
+                        serverOut.println(move);
+                    }
+                }
+                else
+                {
+                    // Original client behavior
                     serverOut.println(line);
                 }
             }
@@ -74,7 +105,12 @@ public class Client
     }
 
     public static void main(String[] args)
-    {
-        new Client("localhost", 5000);
-    }
+{
+    boolean isChess = args.length > 0
+        && args[0].equalsIgnoreCase("--chess");
+
+    int port = isChess ? 5001 : 5000;
+
+    new Client("localhost", port, isChess);
+}
 }

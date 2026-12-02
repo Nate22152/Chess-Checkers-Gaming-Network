@@ -11,7 +11,7 @@ public class Board
         if (gameType == null) {
             throw new IllegalArgumentException("Unsupported game type: null");
         }
-        switch(gameType.toLowerCase())
+        switch (gameType.toLowerCase(java.util.Locale.ROOT))
         {
             case "chess":
                 chessBoard();
@@ -23,16 +23,15 @@ public class Board
                 throw new IllegalArgumentException("Unsupported game type: " + gameType);
         }
     }
-    // Add methods to manipulate the board state
     private void chessBoard()
     {
-        grid = new Piece[8][8];
-        String[] backRank = { "Rook", "Knight", "Bishop", "Queen", "King", "Bishop", "Knight", "Rook" };
-        for (int i = 0; i < 8; i++) {
-            grid[0][i] = new Piece(backRank[i], "Black");
-            grid[1][i] = new Piece("Pawn", "Black");
-            grid[6][i] = new Piece("Pawn", "White");
-            grid[7][i] = new Piece(backRank[i], "White");
+        grid = new Piece[SIZE][SIZE];
+        String[] backRank = {"Rook", "Knight", "Bishop", "Queen", "King", "Bishop", "Knight", "Rook"};
+        for (int col = 0; col < SIZE; col++) {
+            grid[0][col] = new Piece(backRank[col], "Black");
+            grid[1][col] = new Piece("Pawn", "Black");
+            grid[6][col] = new Piece("Pawn", "White");
+            grid[7][col] = new Piece(backRank[col], "White");
         }
     }
 
